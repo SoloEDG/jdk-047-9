@@ -29,6 +29,8 @@ export interface Note {
   pan: number;
   gain: number;
   duration: number;
+  /** Start offset in seconds from the scheduling origin (for multi-generation phrases). */
+  offset?: number;
 }
 export interface PerformanceFrame {
   generation: number;

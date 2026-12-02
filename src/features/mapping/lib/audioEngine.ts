@@ -22,24 +22,25 @@ export function createAudioEngine(): AudioEngine {
     },
     play(notes) {
       if (!context || context.state !== 'running') return;
-      const now = context.currentTime + 0.008;
+      const origin = context.currentTime + 0.008;
       for (const note of notes) {
         const source = context.createOscillator();
         const gain = context.createGain();
         const pan = context.createStereoPanner();
         const hz = 440 * 2 ** ((note.midi - 69) / 12);
         source.type = note.instrument === 'bell' ? 'sine' : note.instrument === 'pluck' ? 'triangle' : note.instrument === 'bass' ? 'sawtooth' : 'square';
-        source.frequency.setValueAtTime(note.instrument === 'drum' ? 150 : hz, now);
-        if (note.instrument === 'drum') source.frequency.exponentialRampToValueAtTime(45, now + note.duration);
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(note.gain * 0.055, now + 0.006);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + note.duration);
+        source.frequency.setValueAtTime(note.instrument === 'drum' ? 150 : hz, origin + (note.offset ?? 0));
+        if (note.instrument === 'drum') source.frequency.exponentialRampToValueAtTime(45, origin + (note.offset ?? 0) + note.duration);
+        gain.gain.setValueAtTime(0, origin + (note.offset ?? 0));
+        gain.gain.linearRampToValueAtTime(note.gain * 0.055, origin + (note.offset ?? 0) + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, origin + (note.offset ?? 0) + note.duration);
         pan.pan.value = note.pan;
         source.connect(gain).connect(pan).connect(context.destination);
         sources.add(source);
         source.onended = () => { sources.delete(source); source.disconnect(); gain.disconnect(); pan.disconnect(); };
-        source.start(now);
-        source.stop(now + note.duration + 0.025);
+        const startAt = origin + (note.offset ?? 0);
+        source.start(startAt);
+        source.stop(startAt + note.duration + 0.025);
       }
     },
     stop,

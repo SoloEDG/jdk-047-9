@@ -8,6 +8,8 @@ import type { PatternName } from '../features/grid';
 import { MappingPanel, createAudioEngine, mapEvents } from '../features/mapping';
 import { RhythmPanel, gateNotes, stepDuration } from '../features/rhythm';
 import { RecordingPanel, appendFrame, createTake, exportPerformance, MAX_FRAMES } from '../features/recording';
+import { AuscultationPanel, verifyPredecessorOnMainGrid } from '../features/auscultation';
+import type { VerifyPredecessorRequest, VerifyPredecessorResult } from '../features/auscultation';
 import { useBand } from './useBand';
 import { useArchive } from './useArchive';
 import { useTransport } from './useTransport';
@@ -30,6 +32,7 @@ export function App() {
   const randomSeed = useRef(47);
   const soundRef = useRef(sound);
   soundRef.current = sound;
+  const [auscRequest, setAuscRequest] = useState<{ takeId: string; nonce: number } | null>(null);
   useEffect(() => () => { engine.current?.dispose(); }, []);
   function finishRecording() {
     if (take.current?.frames.length) archive.store(take.current);
@@ -115,6 +118,21 @@ export function App() {
     replay.current = { take: selected, index: 0, saved: structuredClone(band.current.current) };
     setReplaying(true); setReplayIndex(0); transport.start();
   }
+  function openAuscultation(selected: Performance) {
+    transport.stop();
+    setAuscRequest({ takeId: selected.id, nonce: Date.now() });
+    requestAnimationFrame(() => document.getElementById('auscultation')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }));
+  }
+  function verifyAuscultationPredecessor(request: VerifyPredecessorRequest): VerifyPredecessorResult {
+    const verification = verifyPredecessorOnMainGrid(request.basis, request.example.initialGrid);
+    const generation = band.current.current.generation;
+    band.updateDocument({ ...band.current.current.document, rule: structuredClone(request.basis.rule) });
+    band.updateGrid(verification.finalGrid, generation + request.basis.depth);
+    band.setEvents(verification.lastEvents);
+    band.setNotes([]);
+    archive.setStatus(verification.detail);
+    return { ok: verification.ok, mainMatch: verification.mainMatch, detail: verification.detail };
+  }
   return <main>
     <header className="page-header"><div className="brand-mark" aria-hidden="true"><span/><span/><span/><span/></div><div className="brand"><span className="eyebrow">CELLULAR BAND</span><h1>细胞自动机乐队</h1></div><p>让规则生长，让变化发声。</p><span className="studio-label">演奏工作台</span></header>
     <TransportBar running={transport.running} replaying={replaying} generation={band.generation} sound={sound} busy={busy} onPlay={() => { void play(); }} onStep={() => { tick(); }} onReset={reset} onSound={() => {
@@ -129,7 +147,13 @@ export function App() {
     <RecordingPanel takes={archive.takes} recording={recording} frameCount={frameCount} replaying={replaying} replayIndex={replayIndex} status={archive.status} onRecord={() => {
       if (take.current) finishRecording();
       else { take.current = createTake(band.document.size); setRecording(true); setFrameCount(0); archive.setStatus('录制中，演奏或单步以写入每一代。'); }
-    }} onReplay={beginReplay} onExport={exportPerformance} onDelete={archive.remove} onImport={archive.importTake}/>
+    }} onReplay={beginReplay} onExport={exportPerformance} onDelete={archive.remove} onImport={archive.importTake} onAuscultate={openAuscultation}/>
+    <AuscultationPanel
+      takes={archive.takes}
+      focusRequest={auscRequest}
+      liveBasis={{ grid: band.grid, rule: band.document.rule, generation: band.generation, voices: band.document.voices, bpm: band.document.rhythm.bpm }}
+      onVerify={verifyAuscultationPredecessor}
+    />
     <footer className="page-footer"><span>出生与消亡，都是一次演奏。</span><span className="mono">BAND / JDK–047</span></footer>
   </main>;
 }
